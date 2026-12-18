@@ -1,0 +1,52 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+// Runs the seha program of the pinned version, downloaded once and checked by SHA-256.
+
+const SEHA_VERSION = '0.1.0';
+const SEHA_SUMS = [
+        'seha-darwin-amd64' => '0d8e761d1eefc08d54c9566a146c95027d85a910bff67f5eca57e295d873bf39',
+        'seha-darwin-arm64' => '82159f9b6c1c2b237bede4e18f4e57bb408e9a905541e96569600255444868a2',
+        'seha-linux-amd64' => 'e9caf939c0e338711d3e8a7b2e3b1965e73c297d9e0f13d36daf72df194caa98',
+        'seha-linux-arm64' => 'eabee91afc8b2ffb99a5a555bf9eb2cfd32677c27d389856548dbc046be0c8f4',
+        'seha-windows-amd64.exe' => '43006ba79b0dadc12bd0930412ef038d89f7a8ee3dddda0b0b4282d9f5ec589f',];
+
+$os = match (PHP_OS_FAMILY) {
+    'Darwin' => 'darwin',
+    'Linux' => 'linux',
+    'Windows' => 'windows',
+    default => null,
+};
+$arch = match (strtolower(php_uname('m'))) {
+    'arm64', 'aarch64' => 'arm64',
+    'x86_64', 'amd64' => 'amd64',
+    default => null,
+};
+$name = "seha-$os-$arch" . ($os === 'windows' ? '.exe' : '');
+if ($os === null || $arch === null || !isset(SEHA_SUMS[$name])) {
+    fwrite(STDERR, "seha: no build for " . PHP_OS_FAMILY . ' ' . php_uname('m') . "\n");
+    exit(1);
+}
+$home = getenv('HOME') ?: getenv('USERPROFILE') ?: sys_get_temp_dir();
+$dir = (getenv('XDG_CACHE_HOME') ?: "$home/.cache") . '/seha/' . SEHA_VERSION;
+$exe = "$dir/$name";
+if (!is_file($exe) || hash_file('sha256', $exe) !== SEHA_SUMS[$name]) {
+    $url = 'https://github.com/seha-framework/seha-cli/releases/download/v' . SEHA_VERSION . "/$name";
+    $data = @file_get_contents($url);
+    if ($data === false || hash('sha256', $data) !== SEHA_SUMS[$name]) {
+        fwrite(STDERR, "seha: download of $url failed or its SHA-256 does not match\n");
+        exit(1);
+    }
+    if (!is_dir($dir) && !mkdir($dir, 0o755, true) && !is_dir($dir)) {
+        fwrite(STDERR, "seha: cannot create $dir\n");
+        exit(1);
+    }
+    $tmp = "$exe.tmp" . getmypid();
+    file_put_contents($tmp, $data);
+    chmod($tmp, 0o755);
+    rename($tmp, $exe);
+}
+$p = proc_open([$exe, ...array_slice($argv, 1)], [STDIN, STDOUT, STDERR], $pipes);
+exit($p === false ? 1 : proc_close($p));

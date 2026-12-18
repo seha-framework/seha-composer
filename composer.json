@@ -1,0 +1,12 @@
+{
+    "name": "seha/seha",
+    "description": "The seha command of the SEHA framework: creates and checks SEHA projects",
+    "type": "library",
+    "license": "MIT OR Apache-2.0",
+    "homepage": "https://github.com/seha-framework/seha-composer",
+    "require": {
+        "php": ">=8.3",
+        "ext-openssl": "*"
+    },
+    "bin": ["bin/seha"]
+}
